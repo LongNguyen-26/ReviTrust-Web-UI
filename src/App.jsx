@@ -81,11 +81,55 @@ const MOCK_DATA = {
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// async function fetchAnalysis(productUrl) {
+//   await sleep(2800);
+//   // In production: return fetch('/pipeline/execute', { method:'POST', body: JSON.stringify({product_url: productUrl, client_type:'web'}) }).then(r=>r.json())
+//   if (productUrl.includes("error")) throw new Error("Không thể phân tích URL này. Vui lòng kiểm tra lại đường dẫn sản phẩm.");
+//   return MOCK_DATA;
+// }
+
+// Thay thế đoạn code mock bằng API thực tế
+const API_BASE_URL = "https://anhlonghaohan-revitrust-main-backend.hf.space";
+
 async function fetchAnalysis(productUrl) {
-  await sleep(2800);
-  // In production: return fetch('/pipeline/execute', { method:'POST', body: JSON.stringify({product_url: productUrl, client_type:'web'}) }).then(r=>r.json())
-  if (productUrl.includes("error")) throw new Error("Không thể phân tích URL này. Vui lòng kiểm tra lại đường dẫn sản phẩm.");
-  return MOCK_DATA;
+  if (!productUrl || productUrl.trim() === "") {
+    throw new Error("Vui lòng nhập đường dẫn sản phẩm hợp lệ.");
+  }
+
+  // 1. Gọi API đến Backend trên Hugging Face
+  const response = await fetch(`${API_BASE_URL}/pipeline/execute`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      product_url: productUrl,
+      client_type: "web", // Bắt buộc là "web" để nhận full data thay vì data rút gọn của extension
+    }),
+  });
+
+  // 2. Xử lý lỗi HTTP (VD: 404, 500)
+  if (!response.ok) {
+    let errorMsg = `Lỗi Server (${response.status})`;
+    try {
+      const errorData = await response.json();
+      if (errorData.detail) errorMsg = errorData.detail;
+    } catch (e) {
+      errorMsg = await response.text();
+    }
+    throw new Error(errorMsg);
+  }
+
+  // 3. Phân tích JSON trả về
+  const resJson = await response.json();
+
+  // 4. Bóc tách dữ liệu theo logic backend đã định nghĩa trong main.py
+  if (resJson.status === "success" || resJson.status === "already_processed") {
+    // Backend bọc dữ liệu trong trường "data"
+    return resJson.data; 
+  } else {
+    throw new Error(resJson.error || "Không thể phân tích sản phẩm này.");
+  }
 }
 
 const getRiskConfig = (label) => {
